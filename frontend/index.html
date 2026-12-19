@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cross-Chain Bridge Sim — Demo Bridge dApp</title>
+<style>
+  body { font-family: system-ui, sans-serif; background:#0b0e14; color:#e6e6e6; margin:0; padding:24px; }
+  .card { max-width:640px; margin:0 auto; background:#141926; border:1px solid #232a3d; border-radius:14px; padding:24px; }
+  h1 { font-size:20px; margin:0 0 4px; } p.sub { color:#9aa4b2; margin:0 0 18px; font-size:14px; }
+  h2 { font-size:16px; margin:26px 0 2px; padding-top:18px; border-top:1px solid #232a3d; }
+  p.note { color:#9aa4b2; font-size:13px; margin:4px 0 6px; }
+  label { display:block; font-size:13px; color:#9aa4b2; margin:14px 0 6px; }
+  input, textarea { width:100%; box-sizing:border-box; padding:10px; border-radius:8px; border:1px solid #2b3448; background:#0b0e14; color:#e6e6e6; font-family:inherit; }
+  textarea { min-height:64px; font-family:ui-monospace, monospace; font-size:12px; }
+  button { margin-top:12px; width:100%; padding:11px; border:0; border-radius:8px; background:#f97316; color:#111; font-weight:700; cursor:pointer; }
+  button.secondary { background:#232a3d; color:#e6e6e6; }
+  .row { display:flex; gap:10px; } .row button { flex:1; }
+  .stat { display:flex; justify-content:space-between; gap:12px; padding:8px 0; border-bottom:1px solid #1d2436; font-size:14px; }
+  .stat b { text-align:right; word-break:break-all; }
+  .warn { background:#2a1608; border:1px solid #7c2d12; color:#fdba74; border-radius:8px; padding:10px 12px; font-size:13px; margin-top:16px; }
+  #status { margin-top:14px; font-size:13px; color:#9aa4b2; white-space:pre-wrap; word-break:break-word; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>Cross-Chain Bridge — Simulation</h1>
+  <p class="sub">Lock tokens on the source side, mint wrapped tokens on the destination side with M-of-N validator attestation, burn to make the trip back. Built on the SourceBridge / DestBridge contracts from the Cross-Chain Bridge Sim project.</p>
+
+  <button id="connect">Connect MetaMask</button>
+  <div id="account" style="font-size:13px;color:#9aa4b2;margin-top:8px;">Not connected</div>
+
+  <label>SourceBridge contract address</label>
+  <input id="sourceAddr" placeholder="0x...">
+  <label>DestBridge contract address</label>
+  <input id="destAddr" placeholder="0x...">
+  <label>Source token address (locked asset)</label>
+  <input id="tokenAddr" placeholder="0x...">
+  <label>Wrapped token address (destination asset)</label>
+  <input id="wrappedAddr" placeholder="0x...">
+
+  <div class="stat"><span>Source chain id (simulated)</span><b id="srcChain">—</b></div>
+  <div class="stat"><span>Destination chain id (simulated)</span><b id="dstChain">—</b></div>
+  <div class="stat"><span>Validator threshold</span><b id="threshold">—</b></div>
+  <div class="stat"><span>Your source token balance</span><b id="srcBal">—</b></div>
+  <div class="stat"><span>Locked in SourceBridge</span><b id="lockedBal">—</b></div>
+  <div class="stat"><span>Your wrapped balance</span><b id="wrapBal">—</b></div>
+  <div class="stat"><span>Next deposit nonce</span><b id="nextNonce">—</b></div>
+  <button class="secondary" id="refresh">Load bridge info</button>
+  <p class="note">If your two bridge sides are deployed on different networks, switch networks in MetaMask between steps — the wallet can only talk to one chain at a time. In the local simulation both sides usually sit on one chain.</p>
+
+  <h2>1 · Deposit (lock on the source side)</h2>
+  <label>Amount to bridge</label>
+  <input id="depAmount" type="number" min="0" step="any" placeholder="e.g. 100">
+  <label>Recipient on the destination chain</label>
+  <input id="depRecipient" placeholder="0x... (defaults to your address)">
+  <label>Destination chain id</label>
+  <input id="depDestChain" type="number" placeholder="e.g. 137">
+  <button id="deposit">Approve + deposit</button>
+  <div class="stat"><span>Your deposit nonce</span><b id="depNonce">—</b></div>
+  <div class="stat"><span>Mint payload hash (validators sign this)</span><b id="depPayload">—</b></div>
+
+  <h2>2 · Attestation status + mint (destination side)</h2>
+  <p class="note">Validator signatures are collected <b>off-chain</b> in real bridges: validators watch the source chain, sign the payload hash below with the Ethereum signed-message format, and hand the signatures to a relayer. This page only relays signatures you paste — it cannot create them. Each signature is one 65-byte hex string (0x…, 132 hex characters); put one per line, in any order, at least the threshold number of them, each from a different validator.</p>
+  <label>Deposit nonce</label>
+  <input id="mintNonce" type="number" min="0" placeholder="e.g. 0">
+  <button class="secondary" id="checkDeposit">Check deposit + mint status</button>
+  <div class="stat"><span>Deposit (sender → recipient, amount, dest chain)</span><b id="depDetail">—</b></div>
+  <div class="stat"><span>Mint payload hash for this deposit</span><b id="mintPayload">—</b></div>
+  <div class="stat"><span>Mint status on DestBridge</span><b id="mintStatus">—</b></div>
+  <label>Validator signatures for the mint (one per line)</label>
+  <textarea id="mintSigs" placeholder="0x… (65-byte signature, one per line)"></textarea>
+  <button id="submitMint">Submit mint with signatures</button>
+
+  <h2>3 · Burn + return (destination side → source side)</h2>
+  <label>Wrapped amount to burn</label>
+  <input id="burnAmount" type="number" min="0" step="any" placeholder="e.g. 50">
+  <label>Recipient of the unlocked originals (source side)</label>
+  <input id="burnRecipient" placeholder="0x... (defaults to your address)">
+  <button id="burn">Burn wrapped tokens</button>
+  <div class="stat"><span>Your burn nonce</span><b id="burnNonceOut">—</b></div>
+  <div class="stat"><span>Unlock payload hash (validators sign this)</span><b id="burnPayload">—</b></div>
+  <label>Burn nonce to check / unlock</label>
+  <input id="unlockNonce" type="number" min="0" placeholder="e.g. 0">
+  <button class="secondary" id="checkBurn">Check burn + unlock status</button>
+  <div class="stat"><span>Burn (burner → source recipient, amount)</span><b id="burnDetail">—</b></div>
+  <div class="stat"><span>Unlock status on SourceBridge</span><b id="unlockStatus">—</b></div>
+  <label>Validator signatures for the unlock (one per line)</label>
+  <textarea id="unlockSigs" placeholder="0x… (65-byte signature, one per line)"></textarea>
+  <button id="submitUnlock">Submit unlock with signatures</button>
+
+  <div class="warn">Demo front-end for a local / testnet simulation only — no real funds. Bridges are the most-hacked category in crypto (Ronin, Wormhole, Nomad); these contracts are an educational model of the attestation pattern, NOT a production bridge and NOT audited.</div>
+  <div id="status">Deploy SourceBridge + DestBridge + the two tokens (locally or on a testnet), paste the addresses, connect, and load the bridge info.</div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/ethers@6.13.0/dist/ethers.umd.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

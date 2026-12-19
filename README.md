@@ -42,6 +42,22 @@ SOURCE SIDE (chain 1)                     DESTINATION SIDE (chain 137)
 | `ValidatorCheck.sol` | Shared M-of-N ECDSA attestation check (distinct-signer enforced) |
 | `MockERC20.sol` | Test-only source token |
 
+## Demo front-end (`frontend/`)
+A working bridge-tracker UI for the simulation: MetaMask connect, live
+bridge state (simulated chain ids, validator threshold, locked balance,
+wrapped balance, next deposit nonce), a deposit panel that locks tokens and
+surfaces the deposit nonce + mint payload hash, an attestation panel that
+reads a deposit by nonce, shows whether its mint has been processed, and
+relays pasted validator signatures to `mintFromDeposit`, and a burn/return
+panel that burns wrapped tokens, surfaces the burn nonce + unlock payload
+hash, and relays unlock signatures to `SourceBridge.unlock`. Static HTML +
+ethers v6 — open `frontend/index.html`, deploy both bridge sides and the two
+tokens (locally or on a testnet), paste the addresses, and bridge.
+**Validator signatures are collected off-chain** — validators sign the
+payload hash shown in the UI; the page only relays signatures, it cannot
+create them. Local/testnet simulation only; see the honest-scope warning
+below before treating any of this as a real bridge.
+
 ## Tests
 
 `npm install && npm test` — **22/22 pass** (solc 0.8.20, Ganache, ethers v6).
@@ -74,4 +90,5 @@ signed-message scheme a real validator set would use.
 - [x] Written, self-contained (solc 0.8.20)
 - [x] Tested Dec 19, 2026 — 22/22 pass
 - [x] Published to GitHub Dec 19, 2026
+- [x] Demo bridge-tracker front-end (MetaMask) added Dec 19, 2026
 - [ ] Testnet deployment (two networks) — owner's wallet step
